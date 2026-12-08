@@ -1,50 +1,41 @@
 import { Router } from 'express';
-import { login, signup } from '../services/authService';
-import { LoginInputSchema, SignupInputSchema } from '@digital-bank/shared';
+import {
+  ChangePasswordInputSchema,
+  LoginInputSchema,
+  SignupInputSchema,
+} from '@digital-bank/shared';
+import { changePassword, login, signup } from '../services/authService';
+import { parseOr400, route } from '../http';
+import { requireAuth } from '../middleware/requireAuth';
+import { loginLimiter } from '../middleware/rateLimit';
 
 const router = Router();
-router.post('/signup', async (req, res) => {
-  const result = SignupInputSchema.safeParse(req.body);
 
-  if (!result.success) {
-    return res.status(400).json({ message: result.error.issues[0].message });
-  }
+router.post(
+  '/signup',
+  route(async (req, res) => {
+    const input = parseOr400(SignupInputSchema, req.body);
+    res.status(201).json(await signup(input));
+  })
+);
 
-  try {
-    const { token, parent } = await signup(result.data);
-    return res.status(201).json({ token, parent });
-  } catch (err) {
-    if (err instanceof Error) {
-      if (err.message == 'EMAIL_TAKEN') {
-        return res.status(409).json({ message: 'An account with this email already exists.' });
-      }
+router.post(
+  '/login',
+  loginLimiter,
+  route(async (req, res) => {
+    const input = parseOr400(LoginInputSchema, req.body);
+    res.status(200).json(await login(input));
+  })
+);
 
-      if (err.message == 'INVITE_SIGNUP_NOT_IMPLEMENTED') {
-        return res.status(501).json({ message: 'Invite Signup Method Not Implemented' });
-      }
-    }
-    return res.status(500).json({ message: 'An unexpected error occurred.' });
-  }
-});
-
-router.post('/login', async (req, res) => {
-  const result = LoginInputSchema.safeParse(req.body);
-
-  if (!result.success) {
-    return res.status(400).json({ message: result.error.issues[0].message });
-  }
-
-  try {
-    const { token, parent } = await login(result.data);
-    return res.status(200).json({ token, parent });
-  } catch (err) {
-    if (err instanceof Error) {
-      if (err.message == 'INVALID_CREDENTIALS') {
-        return res.status(401).json({ message: 'Invalid email or password.' });
-      }
-    }
-    return res.status(500).json({ message: 'An unexpected error occurred.' });
-  }
-});
+router.post(
+  '/password',
+  requireAuth,
+  route(async (req, res) => {
+    const input = parseOr400(ChangePasswordInputSchema, req.body);
+    await changePassword(req.parentId!, input);
+    res.status(200).json({ message: 'Password changed.' });
+  })
+);
 
 export default router;

@@ -45,9 +45,8 @@ export const transactions = pgTable(
     amountCents: integer('amount_cents').notNull(),
     category: text('category'),
     comment: text('comment'),
-    createdBy: uuid('created_by')
-      .notNull()
-      .references(() => parents.id),
+    // Nullable so removing a co-parent keeps the money history; the row just loses its author.
+    createdBy: uuid('created_by').references(() => parents.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -56,3 +55,17 @@ export const transactions = pgTable(
     index('transactions_child_created_idx').on(t.childId, t.createdAt.desc()),
   ]
 );
+
+// One-time codes a parent shares so a second parent can join the same family at signup.
+export const inviteCodes = pgTable('invite_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  familyId: uuid('family_id')
+    .notNull()
+    .references(() => families.id, { onDelete: 'cascade' }),
+  code: text('code').notNull().unique(),
+  createdBy: uuid('created_by').references(() => parents.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  usedBy: uuid('used_by').references(() => parents.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

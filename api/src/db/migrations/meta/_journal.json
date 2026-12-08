@@ -15,6 +15,13 @@
       "when": 1790785742592,
       "tag": "0001_premium_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796745037149,
+      "tag": "0002_invites_and_nullable_author",
+      "breakpoints": true
     }
   ]
 }

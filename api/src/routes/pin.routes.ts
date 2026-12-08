@@ -1,64 +1,44 @@
 import { Router } from 'express';
-import { setPin, verifyPin, getPinStatus } from '../services/pinService';
-import { PinInputSchema } from '@digital-bank/shared';
+import { ChangePinInputSchema, PinInputSchema } from '@digital-bank/shared';
+import { changePin, getPinStatus, setPin, verifyPin } from '../services/pinService';
 import { requireAuth } from '../middleware/requireAuth';
+import { parseOr400, route } from '../http';
 
 const router = Router();
-router.get('/status', requireAuth, async (req, res) => {
-  try {
-    const { pinSet } = await getPinStatus(req.parentId!);
-    return res.status(200).json({ pinSet });
-  } catch (err) {
-    return res.status(500).json({ message: 'An unexpected error occurred.' });
-  }
-});
+router.use(requireAuth);
 
-router.post('/set', requireAuth, async (req, res) => {
-  const result = PinInputSchema.safeParse(req.body);
+router.get(
+  '/status',
+  route(async (req, res) => {
+    res.status(200).json(await getPinStatus(req.familyId!));
+  })
+);
 
-  if (!result.success) {
-    return res.status(400).json({ message: result.error.issues[0].message });
-  }
+router.post(
+  '/set',
+  route(async (req, res) => {
+    const { pin } = parseOr400(PinInputSchema, req.body);
+    await setPin(req.familyId!, pin);
+    res.status(201).json({ message: 'PIN set successfully.' });
+  })
+);
 
-  try {
-    await setPin(req.parentId!, result.data.pin);
-    return res.status(201).json({ message: 'PIN set successfully.' });
-  } catch (err) {
-    if (err instanceof Error) {
-      if (err.message === 'PIN_ALREADY_SET') {
-        return res.status(409).json({ message: 'A PIN already exists for this family.' });
-      }
-    }
-    return res.status(500).json({ message: 'An unexpected error occurred.' });
-  }
-});
+router.post(
+  '/verify',
+  route(async (req, res) => {
+    const { pin } = parseOr400(PinInputSchema, req.body);
+    await verifyPin(req.familyId!, pin);
+    res.status(200).json({ message: 'PIN verified successfully.' });
+  })
+);
 
-router.post('/verify', requireAuth, async (req, res) => {
-  const result = PinInputSchema.safeParse(req.body);
-
-  if (!result.success) {
-    return res.status(400).json({ message: result.error.issues[0].message });
-  }
-
-  try {
-    await verifyPin(req.parentId!, result.data.pin);
-    return res.status(200).json({ message: 'PIN verified successfully.' });
-  } catch (err) {
-    if (err instanceof Error) {
-      if (err.message === 'PIN_NOT_SET') {
-        return res.status(409).json({ message: 'A PIN does not exist for this family.' });
-      }
-
-      if (err.message === 'PIN_LOCKED') {
-        return res.status(423).json({ message: 'PIN locked due to too many attempts.' });
-      }
-
-      if (err.message === 'INVALID_PIN') {
-        return res.status(401).json({ message: 'Incorrect PIN.' });
-      }
-    }
-    return res.status(500).json({ message: 'An unexpected error occurred.' });
-  }
-});
+router.post(
+  '/change',
+  route(async (req, res) => {
+    const { currentPin, newPin } = parseOr400(ChangePinInputSchema, req.body);
+    await changePin(req.familyId!, currentPin, newPin);
+    res.status(200).json({ message: 'PIN changed.' });
+  })
+);
 
 export default router;
