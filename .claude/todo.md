@@ -17,7 +17,9 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - [x] Live at https://bank.8bitcode.net (2026-12-08): stack on :8003, tunnel + DNS, runner auto-deploys on push to `main`, nightly backups at 03:30
 - [ ] User: sign up with the owner invite link (expires 2026-12-15), set the PIN, invite spouse
 - [ ] Android APK: `npx eas-cli build -p android --profile preview` in `app/` (needs an Expo account login)
-- [ ] Pi disk: 94% used (1.8 GB free). Plan a move to booting from a USB SSD; meanwhile `docker builder prune` now and then
+- [x] Cloud build (2026-12-08): GitHub builds, the Pi only packages an 18 MB release (deploy ~2 min, disk use flat)
+- [ ] Bump `actions/upload-artifact@v4` → v7 and `download-artifact@v4` → v8 (Node 20 deprecation warning; works today). Read their breaking changes first.
+- [ ] Pi disk: 94% used (1.8 GB free). Still worth moving to boot from a USB SSD (OMV, Plex and 4 apps on a 29 GB card)
 - [ ] Check `chores-chart`'s deploy workflow also runs `docker image prune -f`
 - [ ] Backups are on the Pi's own SD card: copy `~/digital-bank/backups` somewhere else (the NAS data drive?) so a dead card doesn't take them too
 
