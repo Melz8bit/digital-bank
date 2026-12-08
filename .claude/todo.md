@@ -10,6 +10,9 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - [x] Phase 4 (code side, 2026-12-08): `Dockerfile`, `compose.yml` (db + api + nginx on :8003), `nginx.conf`, `.github/workflows/deploy.yml`, `scripts/backup-db.sh`, `app/eas.json`, README with the Pi checklist
 - [x] Backlog cleared 2026-12-08: removed unused `GET /children/:childId/transactions`; capitalized categories; custom zod messages; Prettier pass; `"lib": ["ES2020"]`; deleted-parent token → `SESSION_INVALID`; Logout button; browser-tested auto-logout; `?limit=` / "Show more"; PIN relock bug (attempts never hit 5 again after a lock expired)
 
+- [x] Invite-only signup (2026-12-08): grown-up invite links + owner-only new-family links, `/join` replaces `/signup`
+- [ ] Add `ADMIN_EMAILS=<your login email>` to `api/.env` and restart the API, so the "New families" section shows up in dev
+
 ## Phase 4 — go live (needs the Pi; see README "Deploying to the Pi")
 - [ ] Build the images once for real. Not tested yet: Docker Desktop wasn't running on Windows. The web export and the API bundle were each verified on their own.
 - [ ] Pi: clone to `~/digital-bank`, write `.env.production` (`POSTGRES_PASSWORD`, `JWT_SECRET`), `docker compose --env-file .env.production up --build -d`, check `curl localhost:8003/api/health`
