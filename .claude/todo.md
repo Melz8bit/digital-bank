@@ -13,13 +13,13 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - [x] Invite-only signup (2026-12-08): grown-up invite links + owner-only new-family links, `/join` replaces `/signup`
 - [ ] Add `ADMIN_EMAILS=<your login email>` to `api/.env` and restart the API, so the "New families" section shows up in dev
 
-## Phase 4 — go live (needs the Pi; see README "Deploying to the Pi")
-- [ ] Build the images once for real. Not tested yet: Docker Desktop wasn't running on Windows. The web export and the API bundle were each verified on their own.
-- [ ] Pi: clone to `~/digital-bank`, write `.env.production` (`POSTGRES_PASSWORD`, `JWT_SECRET`), `docker compose --env-file .env.production up --build -d`, check `curl localhost:8003/api/health`
-- [ ] Cloudflare tunnel ingress for `bank.8bitcode.net` → `http://localhost:8003`, `cloudflared tunnel route dns homepi bank.8bitcode.net`, restart `cloudflared`
-- [ ] Self-hosted runner in `~/actions-runner-digital-bank` (registration token from GitHub → Settings → Actions → Runners; user has to fetch it)
-- [ ] Backup cron line from `scripts/backup-db.sh`
+## Phase 4 — go live
+- [x] Live at https://bank.8bitcode.net (2026-12-08): stack on :8003, tunnel + DNS, runner auto-deploys on push to `main`, nightly backups at 03:30
+- [ ] User: sign up with the owner invite link (expires 2026-12-15), set the PIN, invite spouse
 - [ ] Android APK: `npx eas-cli build -p android --profile preview` in `app/` (needs an Expo account login)
+- [ ] Pi disk: 94% used (1.8 GB free). Plan a move to booting from a USB SSD; meanwhile `docker builder prune` now and then
+- [ ] Check `chores-chart`'s deploy workflow also runs `docker image prune -f`
+- [ ] Backups are on the Pi's own SD card: copy `~/digital-bank/backups` somewhere else (the NAS data drive?) so a dead card doesn't take them too
 
 ## Phase 5 — stretch ideas (none started)
 - [ ] Savings goals per kid ("Bike: $45 of $120") with a progress bar on the card
