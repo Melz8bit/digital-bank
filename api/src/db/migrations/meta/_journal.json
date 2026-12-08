@@ -22,6 +22,13 @@
       "when": 1796745037149,
       "tag": "0002_invites_and_nullable_author",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796746698052,
+      "tag": "0003_invite_kinds",
+      "breakpoints": true
     }
   ]
 }

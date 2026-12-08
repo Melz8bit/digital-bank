@@ -52,8 +52,8 @@ export default function LoginScreen() {
         <ErrorText error={formError ?? error} />
         <Button title="Log in" onPress={handleSubmit} loading={isPending} />
       </Card>
-      <Link href="/signup" style={styles.link}>
-        New here? <Text style={styles.linkStrong}>Make an account</Text>
+      <Link href="/join" style={styles.link}>
+        Got an invite? <Text style={styles.linkStrong}>Join here</Text>
       </Link>
     </Screen>
   );

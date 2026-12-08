@@ -16,7 +16,11 @@ A pretend bank for kids' real savings. Grown-ups record money coming in (allowan
 
 - **Family PIN:** shared by every grown-up in the family. Unlocking puts the app in "parent mode" until it goes to the background or someone taps **Lock**. Five wrong tries lock it for 5 minutes.
 - **Spending limit:** the most a kid can spend in one go. A kid's own limit wins over the family-wide one; empty means no limit. Deposits are never limited.
-- **Invites:** Settings → Grown-ups → *Make an invite code*. Codes work once and expire after 7 days. The second grown-up signs up with *I have a code*.
+- **Invite-only signup.** There is no open signup page; every account starts from a one-time link (`/join?code=…`, valid 7 days):
+  - **Grown-up invite** (any parent, Settings → Grown-ups → *Make an invite link*): joins *your* family, same kids, same PIN.
+  - **New-family invite** (only emails listed in `ADMIN_EMAILS`, Settings → New families): lets someone open their own separate bank.
+  - **The very first account** on an empty database: `npm run invite:family -w api` (dev) or `docker compose --env-file .env.production exec api node dist/create-family-invite.js` (Pi) prints a new-family link.
+  - Without a link, `/join` asks for a code. Invite lookups and signups are rate-limited (20 per 15 min per IP).
 - **Removing a kid** hides them and their history (the rows stay in the database).
 - **Removing a grown-up** logs them out everywhere; transactions they recorded stay.
 
@@ -37,7 +41,7 @@ Needs Node 22 and a Postgres to point at (the shared dev DB on the Pi, or `docke
 
 ```bash
 npm install
-# api/.env: DATABASE_URL=postgres://...  JWT_SECRET=<anything long>
+# api/.env: DATABASE_URL=postgres://...  JWT_SECRET=<anything long>  ADMIN_EMAILS=<your login email>
 npm run dev -w api        # http://localhost:3000, applies migrations on start
 npm run web -w app        # http://localhost:19006
 ```
@@ -61,16 +65,17 @@ Follows the same pattern as the other apps on the Pi: one Compose stack, one hos
 One-time setup on the Pi (`ssh pi@<pi-ip>`):
 
 1. `git clone https://github.com/Melz8bit/digital-bank.git ~/digital-bank && cd ~/digital-bank`
-2. `cp .env.production.example .env.production`, fill in `POSTGRES_PASSWORD` and `JWT_SECRET` (`openssl rand -hex 32` for each), `chmod 600 .env.production`
+2. `cp .env.production.example .env.production`, fill in `POSTGRES_PASSWORD` and `JWT_SECRET` (`openssl rand -hex 32` for each) and `ADMIN_EMAILS` (the email you'll log in with), `chmod 600 .env.production`
 3. `docker compose --env-file .env.production up --build -d`, then `curl localhost:8003/api/health` → `{"status":"ok"}`
-4. Tunnel: add to `/etc/cloudflared/config.yml`, **above** the final `http_status:404` rule:
+4. Make your own account: `docker compose --env-file .env.production exec api node dist/create-family-invite.js "me"` prints a link; open it and sign up with the `ADMIN_EMAILS` address (before the tunnel exists, use `http://<pi-ip>:8003/join?code=<code>` on the home network)
+5. Tunnel: add to `/etc/cloudflared/config.yml`, **above** the final `http_status:404` rule:
    ```yaml
    - hostname: bank.8bitcode.net
      service: http://localhost:8003
    ```
    then `cloudflared tunnel route dns homepi bank.8bitcode.net` and `sudo systemctl restart cloudflared`
-5. Runner: GitHub → repo Settings → Actions → Runners → *New self-hosted runner* (Linux, ARM64). Install it in `~/actions-runner-digital-bank` (its own folder, not another app's), then `sudo ./svc.sh install pi && sudo ./svc.sh start`.
-6. Backups: `chmod +x scripts/backup-db.sh` and add the crontab line from the top of that script.
+6. Runner: GitHub → repo Settings → Actions → Runners → *New self-hosted runner* (Linux, ARM64). Install it in `~/actions-runner-digital-bank` (its own folder, not another app's), then `sudo ./svc.sh install pi && sudo ./svc.sh start`.
+7. Backups: `chmod +x scripts/backup-db.sh` and add the crontab line from the top of that script.
 
 After that, every push to `main` redeploys. If `.env.production` changes, run `docker compose --env-file .env.production up -d` (not `restart`, which doesn't re-read the env file).
 

@@ -3,7 +3,6 @@ import type {
   ChangePasswordInput,
   ChangePinInput,
   Family,
-  InviteCode,
   ParentSummary,
   UpdateFamilyInput,
 } from '@digital-bank/shared';
@@ -36,29 +35,6 @@ export function useRemoveParentMutation() {
   return useMutation({
     mutationFn: (parentId: string) => deleteAuth(`/family/parents/${parentId}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['parents'] }),
-  });
-}
-
-export function useInvitesQuery() {
-  return useQuery({
-    queryKey: ['invites'],
-    queryFn: () => getJsonAuth<{ invites: InviteCode[] }>('/family/invites'),
-  });
-}
-
-export function useCreateInviteMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => postJsonAuth<{ invite: InviteCode }>('/family/invites'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invites'] }),
-  });
-}
-
-export function useDeleteInviteMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (inviteId: string) => deleteAuth(`/family/invites/${inviteId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invites'] }),
   });
 }
 

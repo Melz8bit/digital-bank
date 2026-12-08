@@ -163,7 +163,8 @@ export function Field({
 }
 
 // The browser's own focus ring clashes with the rounded border; the border color shows focus instead.
-export const noWebOutline = Platform.OS === 'web' ? ({ outlineWidth: 0 } as object) : null;
+export const noWebOutline =
+  Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : null;
 
 /** A rounded pill. `color` tints it when selected (used for per-kid chips). */
 export function Chip({

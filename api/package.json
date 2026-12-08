@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --outfile=dist/index.js --external:bcrypt --external:pg-native --sourcemap",
+    "build": "esbuild src/index.ts src/cli/create-family-invite.ts --bundle --platform=node --target=node22 --outdir=dist --entry-names=[name] --external:bcrypt --external:pg-native --sourcemap",
     "start": "node --enable-source-maps dist/index.js",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "tsx src/db/migrate-cli.ts"
+    "db:migrate": "tsx src/db/migrate-cli.ts",
+    "invite:family": "tsx src/cli/create-family-invite.ts"
   },
   "dependencies": {
     "@digital-bank/shared": "*",

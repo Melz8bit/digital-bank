@@ -36,9 +36,22 @@ export type ParentSummary = {
 
 export type InviteCode = {
   id: string;
+  kind: 'parent' | 'family';
   code: string;
+  note: string | null;
   expiresAt: string;
   createdAt: string;
+};
+
+/** What the join screen learns from a code before the person signs up. */
+export type InviteLookup = { kind: 'parent'; familyName: string } | { kind: 'family' };
+
+/** The logged-in grown-up, from GET /auth/me. */
+export type Me = {
+  id: string;
+  email: string;
+  familyId: string;
+  isAdmin: boolean;
 };
 
 /** One bucket of the income vs. spending chart. `weekStart` is a YYYY-MM-DD Monday. */

@@ -6,6 +6,7 @@ import pinRouter from './routes/pin.routes';
 import childrenRouter from './routes/children.routes';
 import transactionsRouter from './routes/transactions.routes';
 import familyRouter from './routes/family.routes';
+import adminRouter from './routes/admin.routes';
 import { errorHandler } from './http';
 
 export function createApp() {
@@ -21,6 +22,7 @@ export function createApp() {
   app.use('/children', childrenRouter);
   app.use('/transactions', transactionsRouter);
   app.use('/family', familyRouter);
+  app.use('/admin', adminRouter);
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });

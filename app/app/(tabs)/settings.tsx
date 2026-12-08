@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { formatCents, parseDollarsToCents, type Family } from '@digital-bank/shared';
+import {
+  formatCents,
+  parseDollarsToCents,
+  type Family,
+  type InviteCode,
+} from '@digital-bank/shared';
 import {
   AppText,
   Button,
@@ -17,14 +22,21 @@ import { useChildrenQuery } from '@/hooks/useChildren';
 import {
   useChangePasswordMutation,
   useChangePinMutation,
-  useCreateInviteMutation,
-  useDeleteInviteMutation,
   useFamilyQuery,
-  useInvitesQuery,
   useParentsQuery,
   useRemoveParentMutation,
   useUpdateFamilyMutation,
 } from '@/hooks/useFamily';
+import {
+  useCreateFamilyInviteMutation,
+  useCreateParentInviteMutation,
+  useDeleteFamilyInviteMutation,
+  useDeleteParentInviteMutation,
+  useFamilyInvitesQuery,
+  useMeQuery,
+  useParentInvitesQuery,
+} from '@/hooks/useInvites';
+import { prettyCode, shareInvite } from '@/lib/inviteLink';
 import { useAuthStore } from '@/store/authStore';
 import { usePinStore } from '@/store/pinStore';
 import { logout } from '@/lib/logout';
@@ -59,6 +71,7 @@ function SettingsContent() {
       <KidsSection />
       <FamilySection />
       <GrownUpsSection />
+      <NewFamiliesSection />
       <PinSection />
       <PasswordSection />
 
@@ -200,21 +213,10 @@ function FamilyForm({ family }: { family: Family }) {
 function GrownUpsSection() {
   const myId = useAuthStore((s) => s.parent?.id);
   const parents = useParentsQuery();
-  const invites = useInvitesQuery();
-  const createInvite = useCreateInviteMutation();
-  const deleteInvite = useDeleteInviteMutation();
+  const invites = useParentInvitesQuery();
+  const createInvite = useCreateParentInviteMutation();
+  const deleteInvite = useDeleteParentInviteMutation();
   const removeParent = useRemoveParentMutation();
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const share = async (code: string) => {
-    const message = `Join our family bank! Sign up, choose "I have a code" and type: ${code}`;
-    if (Platform.OS === 'web') {
-      await navigator.clipboard?.writeText(code);
-      setCopied(code);
-      return;
-    }
-    await Share.share({ message });
-  };
 
   const remove = async (parentId: string, email: string) => {
     if (await confirm(`Remove ${email}?`, 'They will be logged out and lose access.', 'Remove')) {
@@ -245,41 +247,112 @@ function GrownUpsSection() {
       <View style={styles.divider} />
       <AppText variant="label">Invite another grown-up</AppText>
       <AppText variant="small">
-        Codes work once and last 7 days. The other grown-up picks "I have a code" when signing up.
+        Send the link to your partner. It works once and lasts 7 days, and they'll join this family
+        (same kids, same PIN).
       </AppText>
       {(invites.data?.invites ?? []).map((invite) => (
-        <View key={invite.id} style={styles.inviteBox}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.inviteCode} selectable>
-              {invite.code.slice(0, 4)}-{invite.code.slice(4)}
-            </Text>
-            <AppText variant="small">
-              Expires{' '}
-              {new Date(invite.expiresAt).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })}
-            </AppText>
-          </View>
-          <Pressable onPress={() => share(invite.code)} accessibilityRole="button">
-            <Text style={styles.link}>
-              {Platform.OS === 'web' ? (copied === invite.code ? 'Copied!' : 'Copy') : 'Share'}
-            </Text>
-          </Pressable>
-          <Pressable onPress={() => deleteInvite.mutate(invite.id)} accessibilityRole="button">
-            <Text style={styles.linkDanger}>Cancel</Text>
-          </Pressable>
-        </View>
+        <InviteRow
+          key={invite.id}
+          invite={invite}
+          shareMessage="Join our family bank! Open this link to make your account:"
+          onCancel={() => deleteInvite.mutate(invite.id)}
+        />
       ))}
       <ErrorText error={createInvite.error ?? deleteInvite.error ?? invites.error} />
       <Button
-        title="Make an invite code"
+        title="Make an invite link"
         icon="mail"
         variant="secondary"
         onPress={() => createInvite.mutate()}
         loading={createInvite.isPending}
       />
     </Card>
+  );
+}
+
+/** Only for the bank owner (ADMIN_EMAILS on the server): invite a whole new family. */
+function NewFamiliesSection() {
+  const me = useMeQuery();
+  const isAdmin = !!me.data?.me.isAdmin;
+  const invites = useFamilyInvitesQuery(isAdmin);
+  const createInvite = useCreateFamilyInviteMutation();
+  const deleteInvite = useDeleteFamilyInviteMutation();
+  const [note, setNote] = useState('');
+
+  if (!isAdmin) return null;
+
+  return (
+    <Card>
+      <AppText variant="heading">New families</AppText>
+      <AppText variant="muted">
+        Only you see this. A new-family link lets someone open their own bank with their own kids
+        and PIN. Nobody can sign up without a link.
+      </AppText>
+      {(invites.data?.invites ?? []).map((invite) => (
+        <InviteRow
+          key={invite.id}
+          invite={invite}
+          shareMessage="You're invited to start your own family bank! Open this link to set it up:"
+          onCancel={() => deleteInvite.mutate(invite.id)}
+        />
+      ))}
+      <Field
+        label="Who is it for? (optional, only you see it)"
+        value={note}
+        onChangeText={setNote}
+        placeholder="The Garcias"
+        maxLength={80}
+      />
+      <ErrorText error={createInvite.error ?? deleteInvite.error ?? invites.error} />
+      <Button
+        title="Make a new-family link"
+        icon="home"
+        variant="secondary"
+        onPress={() =>
+          createInvite.mutate({ note: note.trim() || undefined }, { onSuccess: () => setNote('') })
+        }
+        loading={createInvite.isPending}
+      />
+    </Card>
+  );
+}
+
+function InviteRow({
+  invite,
+  shareMessage,
+  onCancel,
+}: {
+  invite: InviteCode;
+  shareMessage: string;
+  onCancel: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const expires = new Date(invite.expiresAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+
+  return (
+    <View style={styles.inviteBox}>
+      <View style={{ flex: 1 }}>
+        {invite.note ? <Text style={styles.inviteNote}>{invite.note}</Text> : null}
+        <Text style={styles.inviteCode} selectable numberOfLines={1}>
+          {prettyCode(invite.code)}
+        </Text>
+        <AppText variant="small">Expires {expires}</AppText>
+      </View>
+      <Pressable
+        onPress={async () => setCopied(await shareInvite(invite.code, shareMessage))}
+        accessibilityRole="button"
+      >
+        <Text style={styles.link}>
+          {Platform.OS === 'web' ? (copied ? 'Copied!' : 'Copy link') : 'Share'}
+        </Text>
+      </Pressable>
+      <Pressable onPress={onCancel} accessibilityRole="button">
+        <Text style={styles.linkDanger}>Cancel</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -423,6 +496,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: space.md,
   },
-  inviteCode: { fontFamily: fonts.black, fontSize: 22, letterSpacing: 2, color: colors.primary },
+  inviteCode: { fontFamily: fonts.black, fontSize: 19, letterSpacing: 1, color: colors.primary },
+  inviteNote: { fontFamily: fonts.heavy, fontSize: 14, color: colors.ink },
   twoCol: { flexDirection: 'row', gap: space.md },
 });

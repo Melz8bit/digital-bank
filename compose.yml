@@ -25,6 +25,10 @@ services:
       DATABASE_URL: postgres://digitalbank:${POSTGRES_PASSWORD}@db:5432/digitalbank
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.production}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://bank.8bitcode.net}
+      # Who may invite brand-new families (comma-separated login emails).
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # Used in the links printed by create-family-invite.js.
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-https://bank.8bitcode.net}
       PORT: '3000'
     depends_on:
       db:

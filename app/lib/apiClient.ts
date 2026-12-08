@@ -47,6 +47,7 @@ async function request<T>(
 
 export const postJson = <T>(path: string, body: unknown) =>
   request<T>('POST', path, { body, auth: false });
+export const getJson = <T>(path: string) => request<T>('GET', path, { auth: false });
 export const getJsonAuth = <T>(path: string) => request<T>('GET', path);
 export const postJsonAuth = <T>(path: string, body?: unknown) => request<T>('POST', path, { body });
 export const patchJsonAuth = <T>(path: string, body: unknown) =>

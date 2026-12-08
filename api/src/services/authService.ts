@@ -1,14 +1,15 @@
-import type { ChangePasswordInput, LoginInput, SignupInput } from '@digital-bank/shared';
+import type { ChangePasswordInput, LoginInput, Me, SignupInput } from '@digital-bank/shared';
 import { db } from '../db/client';
 import { families, parents } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { JWT_SECRET } from '../env';
+import { isAdminEmail, JWT_SECRET } from '../env';
 import { HttpError } from '../http';
-import { claimInvite, markInviteUsed } from './familyService';
+import { claimInvite, markInviteUsed } from './inviteService';
 
 const BCRYPT_ROUNDS = 12;
+const EMAIL_TAKEN = 'An account with this email already exists. Try logging in.';
 
 function issueToken(parent: typeof parents.$inferSelect) {
   const token = jwt.sign({ sub: parent.id }, JWT_SECRET, { expiresIn: '30d' });
@@ -18,46 +19,47 @@ function issueToken(parent: typeof parents.$inferSelect) {
   };
 }
 
+/**
+ * Invite-only. The invite is checked first, so a made-up code can't be used to find out
+ * which emails already have accounts.
+ */
 export async function signup(input: SignupInput) {
   const email = input.email.toLowerCase();
-  const [existing] = await db.select().from(parents).where(eq(parents.email, email));
-  if (existing) {
-    throw new HttpError(409, 'An account with this email already exists.');
-  }
-
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
 
-  const parent = await createParent(input, email, passwordHash).catch((err) => {
-    // Two signups with the same email at once: the unique index rejects the second one.
-    if (err?.cause?.code === '23505' || err?.code === '23505') {
-      throw new HttpError(409, 'An account with this email already exists.');
-    }
-    throw err;
-  });
+  const parent = await db
+    .transaction(async (tx) => {
+      const invite = await claimInvite(tx, input.inviteCode);
+
+      const [existing] = await tx.select().from(parents).where(eq(parents.email, email));
+      if (existing) throw new HttpError(409, EMAIL_TAKEN);
+
+      let familyId: string;
+      if (invite.kind === 'family') {
+        if (!input.familyName) throw new HttpError(400, 'Give your family a name.');
+        const [family] = await tx.insert(families).values({ name: input.familyName }).returning();
+        familyId = family.id;
+      } else {
+        // Joining an existing family: its PIN already exists, so this grown-up skips PIN setup.
+        familyId = invite.familyId!;
+      }
+
+      const [created] = await tx
+        .insert(parents)
+        .values({ familyId, email, passwordHash })
+        .returning();
+      await markInviteUsed(tx, invite.id, created.id);
+      return created;
+    })
+    .catch((err) => {
+      // Two signups with the same email at once: the unique index rejects the second one.
+      if (err?.cause?.code === '23505' || err?.code === '23505') {
+        throw new HttpError(409, EMAIL_TAKEN);
+      }
+      throw err;
+    });
 
   return issueToken(parent);
-}
-
-function createParent(input: SignupInput, email: string, passwordHash: string) {
-  return db.transaction(async (tx) => {
-    if (input.inviteCode) {
-      // Joining an existing family: no new family row, and the family's PIN already exists.
-      const invite = await claimInvite(tx, input.inviteCode);
-      const [joined] = await tx
-        .insert(parents)
-        .values({ familyId: invite.familyId, email, passwordHash })
-        .returning();
-      await markInviteUsed(tx, invite.id, joined.id);
-      return joined;
-    }
-
-    const [family] = await tx.insert(families).values({ name: input.familyName! }).returning();
-    const [created] = await tx
-      .insert(parents)
-      .values({ familyId: family.id, email, passwordHash })
-      .returning();
-    return created;
-  });
 }
 
 export async function login(input: LoginInput) {
@@ -72,6 +74,17 @@ export async function login(input: LoginInput) {
   }
 
   return issueToken(parent);
+}
+
+export async function getMe(parentId: string): Promise<Me> {
+  const [parent] = await db.select().from(parents).where(eq(parents.id, parentId));
+  if (!parent) throw new HttpError(401, 'This account no longer exists', 'SESSION_INVALID');
+  return {
+    id: parent.id,
+    email: parent.email,
+    familyId: parent.familyId,
+    isAdmin: isAdminEmail(parent.email),
+  };
 }
 
 export async function changePassword(parentId: string, input: ChangePasswordInput) {

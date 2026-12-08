@@ -3,15 +3,17 @@ import z from 'zod';
 import { UpdateFamilyInputSchema } from '@digital-bank/shared';
 import { requireAuth } from '../middleware/requireAuth';
 import {
-  createInvite,
-  deleteInvite,
   getFamily,
-  listInvites,
   listParents,
   removeParent,
   toFamilyResponse,
   updateFamily,
 } from '../services/familyService';
+import {
+  createParentInvite,
+  deleteParentInvite,
+  listParentInvites,
+} from '../services/inviteService';
 import { HttpError, parseOr400, route } from '../http';
 
 function idParam(value: string, what: string) {
@@ -59,14 +61,14 @@ router.delete(
 router.get(
   '/invites',
   route(async (req, res) => {
-    res.status(200).json({ invites: await listInvites(req.familyId!) });
+    res.status(200).json({ invites: await listParentInvites(req.familyId!) });
   })
 );
 
 router.post(
   '/invites',
   route(async (req, res) => {
-    res.status(201).json({ invite: await createInvite(req.familyId!, req.parentId!) });
+    res.status(201).json({ invite: await createParentInvite(req.familyId!, req.parentId!) });
   })
 );
 
@@ -74,7 +76,7 @@ router.delete(
   '/invites/:inviteId',
   route(async (req, res) => {
     const inviteId = idParam(req.params.inviteId, 'Invite');
-    await deleteInvite(req.familyId!, inviteId);
+    await deleteParentInvite(req.familyId!, inviteId);
     res.status(204).end();
   })
 );

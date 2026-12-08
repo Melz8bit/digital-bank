@@ -32,3 +32,6 @@ export function rateLimit({ windowMs, max }: { windowMs: number; max: number }) 
 
 // 10 login attempts per 15 minutes per IP slows down password guessing.
 export const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
+
+// Invite lookups and signups: plenty for a real person, far too few to guess codes.
+export const inviteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });

@@ -12,17 +12,24 @@ const amountCents = z
 // A spending cap per withdrawal, or null for "no limit".
 const capCents = z.int().min(0, 'The limit cannot be negative.').max(MAX_CENTS).nullable();
 
-export const SignupInputSchema = z
-  .object({
-    email,
-    password: newPassword,
-    familyName: z.string().trim().optional(),
-    inviteCode: z.string().trim().optional(),
-  })
-  .refine((data) => !!data.familyName !== !!data.inviteCode, {
-    message: 'Either a family name or invite code is required.',
-  });
+// Signup is invite-only. A 'family' invite also needs a family name (checked on the server,
+// which knows the invite's kind); a 'parent' invite joins the family it was made for.
+export const SignupInputSchema = z.object({
+  email,
+  password: newPassword,
+  inviteCode: z
+    .string('You need an invite to sign up.')
+    .trim()
+    .min(1, 'You need an invite to sign up.'),
+  familyName: z.string().trim().max(60, 'That name is too long.').optional(),
+});
 export type SignupInput = z.infer<typeof SignupInputSchema>;
+
+export const CreateFamilyInviteInputSchema = z.object({
+  // Who it's for, so the admin can tell open invites apart. Never shown to the invitee.
+  note: z.string().trim().max(80, 'Keep the note short.').optional(),
+});
+export type CreateFamilyInviteInput = z.infer<typeof CreateFamilyInviteInputSchema>;
 
 export const LoginInputSchema = z.object({
   email,
