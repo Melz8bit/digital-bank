@@ -1,173 +1,303 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, FlatList } from 'react-native';
-import { useChildrenQuery, useFamilyTransactionsQuery } from '@/hooks/useTransactions';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { formatCents, type Child, type Transaction } from '@digital-bank/shared';
+import { AppText, Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
+import { WeeklyChart } from '@/components/WeeklyChart';
+import { useChildrenQuery } from '@/hooks/useChildren';
+import { useFamilyTransactionsQuery, useSummaryQuery } from '@/hooks/useTransactions';
 import { useFamilyQuery } from '@/hooks/useFamily';
-import { formatCents } from '@digital-bank/shared';
+import { avatarEmoji, capitalize, colors, fonts, radius, shadow, space } from '@/constants/theme';
+
+const PAGE_SIZES = [10, 25, 50];
 
 export default function HomeScreen() {
-  const { data, isLoading, error } = useChildrenQuery();
+  const queryClient = useQueryClient();
   const [selectedChildId, setSelectedChildId] = useState<string | undefined>(undefined);
-  const { data: txData, isLoading: txIsLoading } = useFamilyTransactionsQuery(selectedChildId);
-  const { data: familyData } = useFamilyQuery();
+  const [limit, setLimit] = useState(PAGE_SIZES[0]);
+  const childrenQuery = useChildrenQuery();
+  const txQuery = useFamilyTransactionsQuery(selectedChildId, limit);
+  const summaryQuery = useSummaryQuery(selectedChildId);
+  const familyQuery = useFamilyQuery();
+  const [refreshing, setRefreshing] = useState(false);
 
-  if (isLoading) {
+  if (childrenQuery.isLoading) return <Loading label="Opening the bank..." />;
+
+  if (childrenQuery.error) {
     return (
-      <View style={styles.container}>
-        <Text>Loading...</Text>
-      </View>
+      <Screen centered>
+        <ErrorText error={childrenQuery.error} />
+        <Button title="Try again" variant="secondary" onPress={() => childrenQuery.refetch()} />
+      </Screen>
     );
   }
 
-  if (error) {
+  const kids = childrenQuery.data?.children ?? [];
+  const familyName = familyQuery.data ? `${familyQuery.data.family.name} Bank` : 'Family Bank';
+
+  if (kids.length === 0) {
     return (
-      <View style={styles.container}>
-        <Text>{error.message}</Text>
-      </View>
+      <Screen centered>
+        <AppText style={{ fontSize: 64 }}>🐷</AppText>
+        <AppText variant="title" style={{ textAlign: 'center' }}>
+          Welcome to {familyName}!
+        </AppText>
+        <AppText variant="muted" style={{ textAlign: 'center' }}>
+          Add your first kid to start saving.
+        </AppText>
+        <Button title="Add a kid" icon="add-circle" onPress={() => router.push('/child-edit')} />
+      </Screen>
     );
   }
 
-  const children = data?.children ?? [];
+  const childById = new Map(kids.map((child) => [child.id, child]));
+  const selected = selectedChildId ? childById.get(selectedChildId) : undefined;
+  const transactions = txQuery.data?.transactions ?? [];
+  const canShowMore = transactions.length === limit && limit < PAGE_SIZES[PAGE_SIZES.length - 1];
 
-  if (children.length === 0) {
-    return (
-      <View style={styles.container}>
-        <Text>No kids yet. Add one in Settings!</Text>
-      </View>
-    );
-  }
+  const openForm = (type: 'deposit' | 'withdrawal') =>
+    router.push({ pathname: '/transaction', params: { type, childId: selectedChildId ?? '' } });
 
-  const childById = new Map(children.map((child) => [child.id, child]));
-  const familyName = familyData ? `${familyData.family.name} Bank` : 'Family Bank';
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['children'] }),
+      queryClient.invalidateQueries({ queryKey: ['familyTransactions'] }),
+      queryClient.invalidateQueries({ queryKey: ['summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['family'] }),
+    ]);
+    setRefreshing(false);
+  };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{familyName}</Text>
-
-      <Pressable
-        onPress={() => setSelectedChildId(undefined)}
-        style={[styles.chip, selectedChildId === undefined && styles.chipSelected]}
-      >
-        <Text style={[styles.chipText, selectedChildId === undefined && styles.chipTextSelected]}>
-          All
-        </Text>
-      </Pressable>
-
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView
-        horizontal
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={styles.cardRow}
-        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        {children.map((child) => (
-          <Pressable key={child.id} onPress={() => setSelectedChildId(child.id)}>
-            <View
-              style={[
-                styles.balanceCard,
-                { backgroundColor: child.colorHex },
-                selectedChildId !== undefined && selectedChildId !== child.id && styles.cardDimmed,
-              ]}
-            >
-              <Text style={styles.cardName}>{child.name}</Text>
-              <Text style={styles.cardAmount}>
-                {txIsLoading ? '...' : formatCents(txData?.balances[child.id] ?? 0)}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+        <View style={styles.inner}>
+          <View>
+            <AppText variant="title">{familyName}</AppText>
+            <AppText variant="muted">
+              {selected
+                ? `Looking at ${selected.name}'s money`
+                : kids.length > 1
+                  ? "Everyone's money. Tap a kid to see just theirs."
+                  : "Everyone's money in one place"}
+            </AppText>
+          </View>
 
-      <FlatList
-        data={txData?.transactions ?? []}
-        keyExtractor={(tx) => tx.id}
-        renderItem={({ item }) => {
-          const child = childById.get(item.childId);
-          const isDeposit = item.type === 'deposit';
-          return (
-            <View style={styles.txRow}>
-              {/* Dot */}
-              <View style={[styles.dot, { backgroundColor: child?.colorHex ?? '#999' }]} />
-              {/* Middle: Transaction Info */}
-              <View style={styles.txMiddle}>
-                {/* Child's Name */}
-                <Text style={styles.txName}>{child?.name ?? 'Unknown'}</Text>
-                {/* Comment/Category */}
-                <Text style={styles.txDetail}>
-                  {item.comment ?? item.category} · {new Date(item.createdAt).toLocaleDateString()}
-                </Text>
-              </View>
-              {/* Amount */}
-              <Text style={[styles.txAmount, isDeposit ? styles.deposit : styles.withdrawal]}>
-                {isDeposit ? '+' : '-'}
-                {formatCents(item.amountCents)}
-              </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cardRow}
+            style={styles.cardScroller}
+          >
+            {kids.map((child) => (
+              <BalanceCard
+                key={child.id}
+                child={child}
+                balance={txQuery.data?.balances[child.id]}
+                dimmed={!!selectedChildId && selectedChildId !== child.id}
+                selected={selectedChildId === child.id}
+                onPress={() =>
+                  setSelectedChildId((current) => (current === child.id ? undefined : child.id))
+                }
+              />
+            ))}
+          </ScrollView>
+
+          {selected ? (
+            <View style={styles.filterRow}>
+              <Chip
+                label="← Show everyone"
+                selected={false}
+                onPress={() => setSelectedChildId(undefined)}
+              />
             </View>
-          );
-        }}
-        ListEmptyComponent={<Text>No transactions yet.</Text>}
-        style={{ flex: 1 }}
-      />
+          ) : null}
+
+          <View style={styles.actions}>
+            <Button
+              title="Add money"
+              icon="add-circle"
+              variant="deposit"
+              onPress={() => openForm('deposit')}
+              style={{ flex: 1 }}
+            />
+            <Button
+              title="Spend"
+              icon="remove-circle"
+              variant="spend"
+              onPress={() => openForm('withdrawal')}
+              style={{ flex: 1 }}
+            />
+          </View>
+
+          {summaryQuery.data ? <WeeklyChart weeks={summaryQuery.data.weeks} /> : null}
+
+          <Card>
+            <AppText variant="heading">Recent activity</AppText>
+            {txQuery.error ? <ErrorText error={txQuery.error} /> : null}
+            {transactions.length === 0 && !txQuery.isLoading ? (
+              <AppText variant="muted" style={{ paddingVertical: space.md }}>
+                No money moves yet. Tap "Add money" to start!
+              </AppText>
+            ) : (
+              transactions.map((tx, i) => (
+                <TransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  child={childById.get(tx.childId)}
+                  showName={!selectedChildId}
+                  last={i === transactions.length - 1}
+                />
+              ))
+            )}
+            {canShowMore ? (
+              <Button
+                title="Show more"
+                variant="secondary"
+                loading={txQuery.isFetching}
+                onPress={() =>
+                  setLimit((current) => PAGE_SIZES.find((size) => size > current) ?? current)
+                }
+              />
+            ) : null}
+          </Card>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function BalanceCard({
+  child,
+  balance,
+  dimmed,
+  selected,
+  onPress,
+}: {
+  child: Child;
+  balance: number | undefined;
+  dimmed: boolean;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${child.name}: ${balance === undefined ? 'loading' : formatCents(balance)}`}
+      style={({ pressed }) => [
+        styles.balanceCard,
+        { backgroundColor: child.colorHex },
+        dimmed && styles.cardDimmed,
+        selected && styles.cardSelected,
+        pressed && { transform: [{ scale: 0.97 }] },
+      ]}
+    >
+      <View style={styles.avatarBubble}>
+        <Text style={styles.avatar}>{avatarEmoji(child.avatar)}</Text>
+      </View>
+      <Text style={styles.cardName} numberOfLines={1}>
+        {child.name}
+      </Text>
+      <Text style={styles.cardAmount} numberOfLines={1} adjustsFontSizeToFit>
+        {balance === undefined ? '...' : formatCents(balance)}
+      </Text>
+    </Pressable>
+  );
+}
+
+function TransactionRow({
+  tx,
+  child,
+  showName,
+  last,
+}: {
+  tx: Transaction;
+  child: Child | undefined;
+  showName: boolean;
+  last: boolean;
+}) {
+  const isDeposit = tx.type === 'deposit';
+  const what = tx.comment ?? (tx.category ? capitalize(tx.category) : '');
+  const date = new Date(tx.createdAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+
+  return (
+    <View style={[styles.txRow, !last && styles.txDivider]}>
+      <View
+        style={[
+          styles.txIcon,
+          { backgroundColor: isDeposit ? colors.depositSoft : colors.spendSoft },
+        ]}
+      >
+        <Text style={{ fontSize: 18 }}>{child ? avatarEmoji(child.avatar) : '💰'}</Text>
+      </View>
+      <View style={styles.txMiddle}>
+        <Text style={styles.txTitle} numberOfLines={1}>
+          {showName && child ? `${child.name} · ` : ''}
+          {what}
+        </Text>
+        <Text style={styles.txDetail}>{date}</Text>
+      </View>
+      <Text style={[styles.txAmount, { color: isDeposit ? colors.deposit : colors.spend }]}>
+        {isDeposit ? '+' : '−'}
+        {formatCents(tx.amountCents)}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 24,
-    gap: 16,
-    backgroundColor: '#FFF8EC', // warm cream, friendlier than plain white
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '600',
-  },
+  safe: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: space.xl, flexGrow: 1 },
+  inner: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: space.lg },
+  cardScroller: { flexGrow: 0, marginHorizontal: -space.xl },
+  cardRow: { gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm },
   balanceCard: {
-    width: 160,
-    padding: 20,
-    borderRadius: 24,
-    gap: 4,
+    width: 156,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    gap: 2,
+    borderWidth: 3,
+    borderColor: 'transparent',
+    ...shadow,
   },
-  cardName: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: '600',
-    opacity: 0.9,
-  },
-  cardAmount: {
-    color: 'white',
-    fontSize: 32,
-    fontWeight: '800',
-  },
-  cardRow: {
-    gap: 12,
-  },
-  cardDimmed: { opacity: 0.4 },
-  chip: {
-    alignSelf: 'flex-start', // otherwise it stretches full width
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-    borderRadius: 999, // a huge radius gives it a pill shape
-    borderWidth: 2,
-    borderColor: '#333',
-  },
-  chipSelected: { backgroundColor: '#333' },
-  chipText: { fontWeight: '700', color: '#333' },
-  chipTextSelected: { color: 'white' },
-  txRow: {
-    flexDirection: 'row',
+  cardDimmed: { opacity: 0.45 },
+  cardSelected: { borderColor: colors.ink },
+  avatarBubble: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.85)',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
+    justifyContent: 'center',
+    marginBottom: space.sm,
   },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6, // half the size turns the square into a circle
+  avatar: { fontSize: 26 },
+  cardName: { fontFamily: fonts.heavy, color: colors.white, fontSize: 16, opacity: 0.95 },
+  cardAmount: { fontFamily: fonts.black, color: colors.white, fontSize: 28 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  actions: { flexDirection: 'row', gap: space.md },
+  txRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10 },
+  txDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  txIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  txMiddle: { flex: 1 }, // takes the leftover width, pushing the amount right
-  txName: { fontWeight: '600' },
-  txDetail: { fontSize: 13, color: '#666' },
-  txAmount: { fontWeight: '600' },
-  deposit: { color: '#16A34A' },
-  withdrawal: { color: '#DC2626' },
+  txMiddle: { flex: 1 },
+  txTitle: { fontFamily: fonts.heavy, fontSize: 15, color: colors.ink },
+  txDetail: { fontFamily: fonts.regular, fontSize: 13, color: colors.inkSoft },
+  txAmount: { fontFamily: fonts.black, fontSize: 16 },
 });

@@ -1,6 +1,7 @@
 import { useAuthStore } from '@/store/authStore';
 import { logout } from '@/lib/logout';
 
+// Dev: the API on localhost. Production web build: '/api' on the same origin (nginx proxies it).
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -17,33 +18,37 @@ async function handleResponse<T>(res: Response): Promise<T> {
     throw new Error(typeof data?.message === 'string' ? data.message : 'Something went wrong.');
   }
 
+  // 204 No Content has no body to parse.
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
-export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+async function request<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  { body, auth = true }: { body?: unknown; auth?: boolean } = {}
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth) headers.Authorization = `Bearer ${useAuthStore.getState().token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("Can't reach the bank right now. Check your connection and try again.");
+  }
   return handleResponse<T>(res);
 }
 
-function authHeaders(): HeadersInit {
-  const token = useAuthStore.getState().token;
-  return { Authorization: `Bearer ${token}` };
-}
-
-export async function getJsonAuth<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { headers: authHeaders() });
-  return handleResponse<T>(res);
-}
-
-export async function postJsonAuth<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(body),
-  });
-  return handleResponse<T>(res);
-}
+export const postJson = <T>(path: string, body: unknown) =>
+  request<T>('POST', path, { body, auth: false });
+export const getJsonAuth = <T>(path: string) => request<T>('GET', path);
+export const postJsonAuth = <T>(path: string, body?: unknown) => request<T>('POST', path, { body });
+export const patchJsonAuth = <T>(path: string, body: unknown) =>
+  request<T>('PATCH', path, { body });
+export const deleteAuth = (path: string) => request<void>('DELETE', path);

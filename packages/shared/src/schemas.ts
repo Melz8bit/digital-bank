@@ -73,7 +73,6 @@ export const CHILD_AVATARS = [
   '🐻',
   '🐨',
   '🦖',
-  '🐧',
 ] as const;
 
 const childName = z
