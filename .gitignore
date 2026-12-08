@@ -14,6 +14,9 @@ app/web-build/
 # api build output
 api/dist/
 
+# production database dumps (scripts/backup-db.sh)
+backups/
+
 # native build artifacts
 *.orig.*
 *.jks

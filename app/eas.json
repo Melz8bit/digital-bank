@@ -1,0 +1,19 @@
+{
+  "cli": {
+    "version": ">= 18.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "node": "22.23.4",
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://bank.8bitcode.net/api" }
+    },
+    "production": {
+      "node": "22.23.4",
+      "autoIncrement": true,
+      "env": { "EXPO_PUBLIC_API_URL": "https://bank.8bitcode.net/api" }
+    }
+  }
+}

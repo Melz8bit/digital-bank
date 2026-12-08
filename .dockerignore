@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+app/.expo
+app/web-build
+.git
+.github
+.claude
+.vscode
+docs
+tools
+**/.env
+**/.env.*
+!.env.production.example
+**/*.md

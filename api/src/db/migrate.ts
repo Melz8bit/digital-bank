@@ -1,18 +1,9 @@
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { db } from './client';
 
-export async function runMigrations() {
-  await migrate(db, { migrationsFolder: './src/db/migrations' });
-}
+// Relative to the working directory: the api folder in dev, /app in the Docker image.
+const MIGRATIONS_FOLDER = process.env.MIGRATIONS_FOLDER ?? './src/db/migrations';
 
-if (require.main === module) {
-  runMigrations()
-    .then(() => {
-      console.log('migrations applied');
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error('migration failed', err);
-      process.exit(1);
-    });
+export async function runMigrations() {
+  await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
 }
