@@ -17,6 +17,10 @@ api/dist/
 # production database dumps (scripts/backup-db.sh)
 backups/
 
+# prebuilt app downloaded by the deploy workflow (scripts/make-release.sh)
+release/
+release.new/
+
 # native build artifacts
 *.orig.*
 *.jks

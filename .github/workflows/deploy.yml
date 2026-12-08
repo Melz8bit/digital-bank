@@ -1,22 +1,93 @@
 name: Deploy to Pi
 
+# Build in GitHub's cloud, then only package and restart on the Pi.
+# The Pi's disk is small and slow: building there needed ~1 GB and 10-20 minutes per deploy;
+# packaging the prebuilt files needs a few MB and well under a minute.
+
 on:
   push:
     branches: [main]
-    # Notes and docs don't change the running app, so they don't need a rebuild on the Pi.
+    # Notes and docs don't change the running app, so they don't need a deploy.
     paths-ignore:
       - '.claude/**'
       - 'docs/**'
       - 'tools/**'
       - '**/*.md'
+  workflow_dispatch: # "Run workflow" button, for redeploying by hand
+
+# One deploy at a time; a newer push waits for the running one instead of overlapping it.
+concurrency:
+  group: deploy-pi
+  cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.23.4
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: |
+          npx tsc --noEmit -p api
+          npx tsc --noEmit -p app
+
+      - name: Build API bundle
+        run: npm run build -w api
+
+      - name: Build web app
+        working-directory: app
+        env:
+          EXPO_PUBLIC_API_URL: /api
+        run: npx expo export --platform web
+
+      - name: Assemble release
+        run: bash scripts/make-release.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+          retention-days: 7
+          if-no-files-found: error
+
   deploy:
+    needs: build
     runs-on: self-hosted
     steps:
-      - name: Pull and rebuild
+      - name: Update compose file and scripts
+        working-directory: /home/pi/digital-bank
+        run: git pull --ff-only
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: /home/pi/digital-bank/release.new
+
+      - name: Package and restart
         working-directory: /home/pi/digital-bank
         run: |
-          git pull
+          rm -rf release
+          mv release.new release
+          echo "Deploying $(cat release/VERSION 2>/dev/null)"
           docker compose --env-file .env.production up --build -d
+          # The replaced images become untagged; nothing here is needed as build cache.
           docker image prune -f
+          docker compose --env-file .env.production ps
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:8003/api/health; then exit 0; fi
+            sleep 3
+          done
+          echo "API did not become healthy" >&2
+          docker compose -f /home/pi/digital-bank/compose.yml --env-file /home/pi/digital-bank/.env.production logs api --tail 50
+          exit 1

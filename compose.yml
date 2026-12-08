@@ -1,4 +1,6 @@
 # Production stack for bank.8bitcode.net on the Pi (~/digital-bank).
+# The app is built in GitHub's cloud (.github/workflows/deploy.yml) and downloaded into ./release;
+# these images only package those files, so nothing heavy is built on the Pi.
 # Start/update: docker compose --env-file .env.production up --build -d
 # Only the web container publishes a port; the Cloudflare tunnel points at it.
 services:
@@ -19,8 +21,9 @@ services:
 
   api:
     build:
-      context: .
-      target: api
+      context: ./release
+      dockerfile: api.Dockerfile
+    image: digital-bank-api
     environment:
       DATABASE_URL: postgres://digitalbank:${POSTGRES_PASSWORD}@db:5432/digitalbank
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.production}
@@ -37,8 +40,9 @@ services:
 
   web:
     build:
-      context: .
-      target: web
+      context: ./release
+      dockerfile: web.Dockerfile
+    image: digital-bank-web
     ports:
       - '8003:80'
     depends_on:

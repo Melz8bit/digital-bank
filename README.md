@@ -30,7 +30,7 @@ A pretend bank for kids' real savings. Grown-ups record money coming in (allowan
 api/              Express API (routes -> services -> Drizzle), migrations in src/db/migrations
 app/              Expo Router app (app/ = screens, components/, hooks/, lib/, store/)
 packages/shared/  zod schemas, response types and money helpers used by both
-Dockerfile        api and web images; compose.yml runs db + api + web (nginx)
+deploy/           api/web Dockerfiles + nginx.conf; compose.yml runs db + api + web (nginx)
 scripts/          backup-db.sh for the Pi
 tools/            project-map PDF generator (docs/project-map.pdf)
 ```
@@ -60,13 +60,19 @@ npx prettier --write "api/src/**/*.ts" "app/**/*.{ts,tsx}" "packages/shared/src/
 
 ## Deploying to the Pi
 
-Follows the same pattern as the other apps on the Pi: one Compose stack, one host port (**8003**), a Cloudflare tunnel ingress rule, and a self-hosted GitHub Actions runner that rebuilds on every push to `main`.
+Follows the same pattern as the other apps on the Pi: one Compose stack, one host port (**8003**), a Cloudflare tunnel ingress rule, and a self-hosted GitHub Actions runner.
+
+**How a deploy works** (`.github/workflows/deploy.yml`, on every push to `main` except docs-only pushes, or *Run workflow* by hand):
+1. **build** on a GitHub cloud machine: `npm ci`, typecheck, API bundle, Expo web export, then `scripts/make-release.sh` collects everything into an 18 MB `release` artifact.
+2. **deploy** on the Pi: `git pull`, download the artifact into `~/digital-bank/release`, `docker compose up --build -d` (the images only copy files, so this needs a few MB and under a minute), then a health check.
+
+Nothing is compiled on the Pi: its disk is small, and a full build there needed ~1 GB and 10-20 minutes.
 
 One-time setup on the Pi (`ssh pi@<pi-ip>`):
 
 1. `git clone https://github.com/Melz8bit/digital-bank.git ~/digital-bank && cd ~/digital-bank`
 2. `cp .env.production.example .env.production`, fill in `POSTGRES_PASSWORD` and `JWT_SECRET` (`openssl rand -hex 32` for each) and `ADMIN_EMAILS` (the email you'll log in with), `chmod 600 .env.production`
-3. `docker compose --env-file .env.production up --build -d`, then `curl localhost:8003/api/health` → `{"status":"ok"}`
+3. On GitHub: Actions → Deploy to Pi → *Run workflow* (the first deploy needs the runner from step 6, so do that first on a fresh Pi), then `curl localhost:8003/api/health` → `{"status":"ok"}`
 4. Make your own account: `docker compose --env-file .env.production exec api node dist/create-family-invite.js "me"` prints a link; open it and sign up with the `ADMIN_EMAILS` address (before the tunnel exists, use `http://<pi-ip>:8003/join?code=<code>` on the home network)
 5. Tunnel: add to `/etc/cloudflared/config.yml`, **above** the final `http_status:404` rule:
    ```yaml
