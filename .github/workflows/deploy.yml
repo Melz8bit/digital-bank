@@ -3,6 +3,12 @@ name: Deploy to Pi
 on:
   push:
     branches: [main]
+    # Notes and docs don't change the running app, so they don't need a rebuild on the Pi.
+    paths-ignore:
+      - '.claude/**'
+      - 'docs/**'
+      - 'tools/**'
+      - '**/*.md'
 
 jobs:
   deploy:
