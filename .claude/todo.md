@@ -20,7 +20,11 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - [x] Cloud build (2026-12-08): GitHub builds, the Pi only packages an 18 MB release (deploy ~2 min, disk use flat)
 - [x] Installable web app (2026-12-08): manifest, coin icon (web + Android `app.json`), page template `app/public/index.html`
 - [ ] Bump `actions/upload-artifact@v4` → v7 and `download-artifact@v4` → v8 (Node 20 deprecation warning; works today). Read their breaking changes first.
-- [ ] Pi disk: 94% used (1.8 GB free). Still worth moving to boot from a USB SSD (OMV, Plex and 4 apps on a 29 GB card)
+- [ ] **Move the Pi to boot from a USB SSD** (94% used, 1.8 GB free on the 29 GB SD card). The user has a 512 GB ex-Windows SSD:
+  - User first: copy off any old Windows files; put it in a USB 3 (UASP) enclosure if it's an internal drive; plug it into the free **blue** USB 3 port
+  - Claude, when it's connected: look only (size, SMART health, contents, speed). Format nothing until the user confirms
+  - Then, with approval: copy the SD card to the SSD, set USB boot, pick a reboot window, check every service, tunnel and runner. Keep the SD card as a fallback
+  - Checked 2026-12-08: Pi 4 Model B, bootloader from Nov 2025 (supports USB boot; a newer one is available but not needed), no undervoltage or throttling
 - [ ] Check `chores-chart`'s deploy workflow also runs `docker image prune -f`
 - [ ] Backups are on the Pi's own SD card: copy `~/digital-bank/backups` somewhere else (the NAS data drive?) so a dead card doesn't take them too
 
