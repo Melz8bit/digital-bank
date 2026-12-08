@@ -18,6 +18,7 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - [ ] User: sign up with the owner invite link (expires 2026-12-15), set the PIN, invite spouse
 - [ ] Android APK: `npx eas-cli build -p android --profile preview` in `app/` (needs an Expo account login)
 - [x] Cloud build (2026-12-08): GitHub builds, the Pi only packages an 18 MB release (deploy ~2 min, disk use flat)
+- [x] Installable web app (2026-12-08): manifest, coin icon (web + Android `app.json`), page template `app/public/index.html`
 - [ ] Bump `actions/upload-artifact@v4` → v7 and `download-artifact@v4` → v8 (Node 20 deprecation warning; works today). Read their breaking changes first.
 - [ ] Pi disk: 94% used (1.8 GB free). Still worth moving to boot from a USB SSD (OMV, Plex and 4 apps on a 29 GB card)
 - [ ] Check `chores-chart`'s deploy workflow also runs `docker image prune -f`
@@ -43,6 +44,7 @@ Day-to-day progress. The detailed history of each step is in `.claude/session-lo
 - New migration `.sql` files are not picked up by `tsx watch`: restart the API to apply them
 - After a dependency change, restart Expo with `--clear` if the web bundle breaks
 - Route files live under `app/app/`, not `app/`
+- The web page `<head>` comes from `app/public/index.html` (Expo's template with `%WEB_TITLE%`); everything in `app/public/` is copied into the export as-is
 - Expo Router keeps the previous screen mounted on web: Playwright locators need `.filter({ visible: true })`
 - In the esbuild bundle `require.main === module` is true for every file, so CLI entry points must be separate files (`migrate-cli.ts`)
 - Tests: the API login limiter allows 10 logins per 15 minutes per IP, so repeated e2e runs can hit 429
